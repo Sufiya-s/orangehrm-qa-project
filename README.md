@@ -70,4 +70,4 @@ orangehrm-qa-project/
 - Negative API tests (missing fields, wrong types, no session) found more defects than happy-path tests.
 
 ## Author
-Your Name | your.email@example.com | LinkedIn link
+Sufiya Shaik | sufiyashaik269@gmail.com | [LinkedIn](https://www.linkedin.com/in/sufiya-shaik-673290362)
