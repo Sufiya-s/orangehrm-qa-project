@@ -1,0 +1,670 @@
+{
+  "info": {
+    "name": "OrangeHRM API Tests",
+    "description": "Postman collection for OrangeHRM 5.x. Run the Auth folder first so the session cookie and CSRF token are set. Endpoint paths and payloads follow OrangeHRM 5 API v2, so confirm them in your browser DevTools (Network tab) for your version.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Auth",
+      "item": [
+        {
+          "name": "API-00 Get login page and CSRF token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// OrangeHRM 5 embeds the CSRF token in the login page HTML.",
+                  "const html = pm.response.text();",
+                  "const m = html.match(/token=\"&quot;([^&]+)&quot;\"/) || html.match(/_token[^A-Za-z0-9_.-]+([A-Za-z0-9_.-]+)/);",
+                  "pm.test('Login page loads', function () { pm.response.to.have.status(200); });",
+                  "if (m) { pm.collectionVariables.set('csrfToken', m[1]); }",
+                  "pm.test('CSRF token captured', function () { pm.expect(pm.collectionVariables.get('csrfToken')).to.be.ok; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-01 Login with valid credentials",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login redirects or succeeds', function () { pm.expect([200,302]).to.include(pm.response.code); });",
+                  "pm.test('Session cookie is set', function () { pm.expect(pm.cookies.has('orangehrm')).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "_token",
+                  "value": "{{csrfToken}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/auth/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "auth",
+                "validate"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-02 Login with invalid password (negative)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('User is not taken to the dashboard', function () { pm.expect(pm.response.url || pm.request.url.toString()).to.not.include('dashboard/index'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "_token",
+                  "value": "{{csrfToken}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "WrongPass@123"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/auth/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "auth",
+                "validate"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-03 Access API without session (negative)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/pim/employees?limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "pim",
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Run this with cookies cleared. It should not return employee data."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unauthenticated request is rejected', function () { pm.expect([401,403,302]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 PIM",
+      "item": [
+        {
+          "name": "API-04 Add employee (valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/pim/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "pim",
+                "employees"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Test\",\n  \"middleName\": \"\",\n  \"lastName\": \"User{{$timestamp}}\",\n  \"empPicture\": null,\n  \"employeeId\": \"{{$randomInt}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response time under 2000 ms', function () { pm.expect(pm.response.responseTime).to.be.below(2000); });",
+                  "const j = pm.response.json();",
+                  "pm.test('Response has empNumber', function () { pm.expect(j.data).to.have.property('empNumber'); });",
+                  "pm.collectionVariables.set('empNumber', j.data.empNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-05 Add employee without last name (negative)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/pim/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "pim",
+                "employees"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"NoLast\",\n  \"middleName\": \"\",\n  \"empPicture\": null,\n  \"employeeId\": \"{{$randomInt}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation error returned', function () { pm.expect([400,422]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-06 List and search employees",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/pim/employees?limit=50&offset=0&nameOrId=Test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "pim",
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                },
+                {
+                  "key": "nameOrId",
+                  "value": "Test"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  \"pm.test('Status is 200', function () { pm.response.to.have.status(200); });\",\n  \"pm.test('Response time under 2000 ms', function () { pm.expect(pm.response.responseTime).to.be.below(2000); });\",\n  \"const j = pm.response.json();\",\n  \"pm.test('data is an array', function () { pm.expect(j.data).to.be.an('array'); });\",\n  \"pm.test('meta.total exists', function () { pm.expect(j.meta).to.have.property('total'); });\"\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-07 Update employee personal details",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/pim/employees/{{empNumber}}/personal-details",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "pim",
+                "employees",
+                "{{empNumber}}",
+                "personal-details"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"TestUpdated\",\n  \"middleName\": \"\",\n  \"lastName\": \"User\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('First name updated', function () { pm.expect(pm.response.json().data.firstName).to.eql('TestUpdated'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-08 Delete employee",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/pim/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "pim",
+                "employees"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{empNumber}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "After this, run SQL-04 to confirm how the record is stored."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Admin",
+      "item": [
+        {
+          "name": "API-09 Add system user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "admin",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"qauser{{$randomInt}}\",\n  \"password\": \"Qa@12345678\",\n  \"status\": true,\n  \"userRoleId\": 2,\n  \"empNumber\": \"{{empNumber}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response time under 2000 ms', function () { pm.expect(pm.response.responseTime).to.be.below(2000); });",
+                  "pm.collectionVariables.set('userId', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-10 Add user with duplicate username (negative)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "admin",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"Qa@12345678\",\n  \"status\": true,\n  \"userRoleId\": 2,\n  \"empNumber\": \"{{empNumber}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duplicate username rejected', function () { pm.expect([400,422]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Leave",
+      "item": [
+        {
+          "name": "API-11 Apply leave",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/leave/employees/leave-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "leave",
+                "employees",
+                "leave-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaveTypeId\": 1,\n  \"fromDate\": \"2027-01-11\",\n  \"toDate\": \"2027-01-11\",\n  \"comment\": \"Postman test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "const j = pm.response.json();",
+                  "if (j.data && j.data.id) { pm.collectionVariables.set('leaveRequestId', j.data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-12 Approve leave request",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/index.php/api/v2/leave/employees/leave-requests/{{leaveRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "index.php",
+                "api",
+                "v2",
+                "leave",
+                "employees",
+                "leave-requests",
+                "{{leaveRequestId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"APPROVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://opensource-demo.orangehrmlive.com"
+    },
+    {
+      "key": "username",
+      "value": "Admin"
+    },
+    {
+      "key": "password",
+      "value": "admin123"
+    },
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "empNumber",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "leaveRequestId",
+      "value": ""
+    }
+  ]
+}
